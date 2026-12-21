@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Resource Tracker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<style>[x-cloak]{display:none!important}</style>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="app.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+</head>
+<body class="bg-stone-100 font-serif text-stone-900 dark:bg-stone-950 dark:text-stone-100">
+<main x-data="tracker" x-cloak class="mx-auto p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
+
+  <!-- Character tabs -->
+  <nav class="mb-4 flex gap-2 overflow-x-auto" role="tablist">
+    <template x-for="c in chars" :key="c.id">
+      <button role="tab" :aria-selected="c.id===cur" @click="cur=c.id"
+        :class="[BASE,'min-h-12 shrink-0 px-5 py-2 text-lg', c.id===cur ? ACC[c.acc].p : TABOFF]" x-text="c.label"></button>
+    </template>
+  </nav>
+
+  <!-- Name -->
+  <header class="mb-4 flex items-center gap-3">
+    <input x-model.lazy="S.name" @change="nameFallback()" aria-label="Character name"
+      class="min-w-0 flex-1 border-b-2 border-dashed border-stone-300 bg-transparent py-1 font-serif text-2xl font-bold dark:border-stone-700">
+    <button @click="S.edit=!S.edit" :class="S.edit?P:B" x-text="S.edit?'Done':'Edit'"></button>
+  </header>
+
+  <!-- AC and abilities -->
+  <div class="flex gap-2" :class="CARD">
+    <template x-for="x in STATS" :key="x.k">
+      <div class="flex min-w-0 flex-1 flex-col items-center gap-1">
+        <div :class="LBL" x-text="x.l"></div>
+        <input x-model.lazy="S.stats[x.k]" placeholder="–" :aria-label="x.l" :class="STI" class="min-h-12 text-2xl font-bold">
+        <template x-if="x.k!=='ac'">
+          <div class="contents">
+            <div :class="LBL" class="mt-1">Save</div>
+            <input x-model.lazy="S.stats[x.k+'s']" placeholder="–" :aria-label="x.l+' save'" :class="STI" class="min-h-10 text-lg">
+          </div>
+        </template>
+      </div>
+    </template>
+  </div>
+
+  <!-- Hit points and rests -->
+  <div class="mb-4 grid gap-4 md:grid-cols-[1fr_9rem]">
+    <div class="min-w-0">
+      <div :class="CARDN">
+        <div class="flex flex-wrap gap-4">
+          <div class="min-w-[9rem] flex-1">
+            <div :class="LBL">Hit points</div>
+            <div class="my-2 flex flex-wrap items-baseline gap-2">
+              <b class="text-6xl leading-none" x-text="S.hp"></b>
+              <span class="text-3xl text-stone-500 dark:text-stone-400">/ <span x-text="S.max"></span><em x-show="S.temp>0" class="ml-2 text-3xl font-semibold not-italic" :class="A.temp" x-text="'+'+S.temp"></em></span>
+            </div>
+            <div x-show="S.edit" class="mt-2 flex flex-wrap items-center gap-2">
+              <span :class="LBL">Max</span>
+              <button :class="SM" @click="changeMax(-1)">−</button>
+              <button :class="SM" @click="changeMax(1)">+</button>
+            </div>
+          </div>
+          <div class="flex w-full flex-col sm:w-auto sm:flex-none">
+            <div :class="LBL">Damage or heal</div>
+            <div class="mt-2 flex flex-1 gap-2">
+              <input x-model="hv" type="number" inputmode="numeric" min="0" placeholder="Amount" aria-label="HP amount" :class="IN" class="min-w-0 flex-1 sm:w-28 sm:flex-none lg:w-36">
+              <button @click="hit()" :class="P" class="!px-6 !text-base">Damage</button>
+              <button @click="heal()" :class="B" class="!px-3 !text-base">Heal</button>
+            </div>
+          </div>
+          <div class="flex w-full flex-col sm:w-auto sm:flex-none">
+            <div :class="LBL">Temp HP</div>
+            <div class="mt-2 flex flex-1 gap-2">
+              <input x-model="tv" type="number" inputmode="numeric" min="0" placeholder="Amount" aria-label="Temp HP amount" :class="IN" class="min-w-0 flex-1 sm:w-28 sm:flex-none lg:w-36">
+              <button @click="addTemp()" :class="B" class="!px-6 !text-base">Add</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="flex gap-2.5 md:flex-col">
+      <button @click="shortRest()" :class="B" class="flex-1 md:text-lg">Short rest</button>
+      <button @click="longRest()" :class="P" class="flex-1 md:text-lg">Long rest</button>
+    </div>
+  </div>
+
+  <!-- Resources -->
+  <template x-if="!S.res.length">
+    <div :class="CARD" class="text-center text-stone-500 dark:text-stone-400">No resources yet. Tap Edit to add some.</div>
+  </template>
+  <div x-show="S.res.length" class="mb-4 flex flex-wrap gap-4">
+    <template x-for="r in S.res" :key="r.id">
+      <div :class="[CARDN, r.sub.length ? 'w-full' : 'w-full min-[600px]:w-[calc(33.1%-0.5rem)]']">
+        <div class="flex flex-col gap-4">
+          <div class="flex items-start justify-between gap-4">
+            <div class="min-w-0 flex-1">
+              <h3 class="text-2xl">
+                <span x-text="r.name"></span><span class="ml-2 rounded-full border border-stone-300 px-2 py-0.5 align-middle font-sans text-xs font-semibold text-stone-500 dark:border-stone-700 dark:text-stone-400" x-text="RL[r.rest]||''"></span>
+              </h3>
+              <p x-show="r.desc" class="mt-2 font-sans text-[15px] leading-snug text-stone-500 dark:text-stone-400" x-text="r.desc"></p>
+            </div>
+            <div class="shrink-0">
+              <div class="flex flex-wrap justify-end gap-2.5">
+                <template x-for="i in r.max" :key="i">
+                  <button @click="pip(r,i-1)" aria-label="Toggle" class="h-12 w-12 touch-manipulation rounded-full border-4 active:scale-95"
+                    :class="i<=r.max-r.used ? A.pip : 'border-stone-300 bg-stone-200 dark:border-stone-700 dark:bg-stone-700'"></button>
+                </template>
+              </div>
+            </div>
+          </div>
+          <div class="mb-4 flex flex-wrap gap-4 gap-x-12">
+            <template x-for="(s,si) in r.sub" :key="si">
+              <div class="flex w-full min-[480px]:w-[calc(50%-1.5rem)] items-center justify-between gap-2.5 border-t border-stone-200 pt-2.5 font-sans text-lg leading-snug dark:border-stone-800">
+                <div class="min-w-0"><b x-text="s[0]+'.'"></b> <span x-text="s[1]"></span></div>
+                <button @click="spend(r)" :disabled="r.max>0 && r.max-r.used<1" :class="B" class="shrink-0" x-text="s[2]||'Use'"></button>
+              </div>
+            </template>
+          </div>
+        </div>
+        <div x-show="S.edit" class="mt-3 flex flex-wrap items-center gap-2">
+          <span :class="LBL">Max</span>
+          <button :class="SM" @click="rmax(r,-1)">−</button>
+          <button :class="SM" @click="rmax(r,1)">+</button>
+          <button :class="[SM,'ml-auto',A.del]" @click="del(r)">Delete</button>
+        </div>
+      </div>
+    </template>
+  </div>
+
+  <!-- Add resources (edit mode) -->
+  <div x-show="S.edit" :class="CARD">
+    <div :class="LBL">Quick add</div>
+    <div class="my-2 mb-3.5 flex flex-wrap gap-2">
+      <template x-for="(p,i) in PRESETS" :key="i">
+        <button @click="preset(i)" :class="SM" x-text="p[0]"></button>
+      </template>
+    </div>
+    <div :class="LBL">Custom resource</div>
+    <div class="mt-2 flex flex-wrap items-center gap-2">
+      <input x-model="cn" placeholder="Name" :class="IN" class="min-w-36 flex-1">
+      <input x-model.number="cm" type="number" min="1" max="30" :class="IN" class="w-20">
+      <select x-model="cr" :class="IN">
+        <option value="long">Long rest</option>
+        <option value="short">Short rest</option>
+        <option value="long1">Long rest, +1 on short</option>
+        <option value="atwill">At Will</option>
+        <option value="none">Manual</option>
+      </select>
+      <button @click="addCustom()" :class="P">Add</button>
+    </div>
+  </div>
+
+</main>
+</body>
+</html>

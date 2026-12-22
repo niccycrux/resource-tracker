@@ -217,6 +217,15 @@ aster:{ac:"16",str:"-3",strs:"-1",dex:"+4",dexs:"+6",con:"+2",cons:"+2",wis:"+4"
 prtctr:{ac:"19",str:"+0",strs:"+0",dex:"+4",dexs:"+7",con:"+1",cons:"+1",wis:"-3",wiss:"-3",int:"+4",ints:"+7",cha:"+1",chas:"+1"}
 };
 
+var SKILLDEF={
+sauri:{athletics:{p:true,e:true,b:"+10"},acrobatics:{b:"+3"},sleight:{p:true,b:"+6"},stealth:{p:true,b:"+6"},arcana:{b:"-2"},history:{b:"-2"},investigation:{b:"-2"},nature:{b:"-2"},religion:{b:"-2"},animal:{b:"-3"},insight:{b:"-3"},medicine:{b:"-3"},perception:{p:true,b:"+0"},survival:{b:"-3"},deception:{b:"-1"},intimidation:{b:"-1"},performance:{b:"-1"},persuasion:{b:"-1"}}
+};
+var SKILLMAP={athletics:"str",acrobatics:"dex",sleight:"dex",stealth:"dex",arcana:"int",history:"int",investigation:"int",nature:"int",religion:"int",animal:"wis",insight:"wis",medicine:"wis",perception:"wis",survival:"wis",deception:"cha",intimidation:"cha",performance:"cha",persuasion:"cha"};
+function fmt(n){return(n<0?"":"+")+n}
+function modSkills(m,pb,P,E){var o={};for(var k in SKILLMAP){var b=parseInt(m[SKILLMAP[k]],10)||0,d={b:fmt(b)};if(P&&P.indexOf(k)>=0){d.p=true;d.b=fmt(b+pb)}if(E&&E.indexOf(k)>=0){d.p=true;d.e=true;d.b=fmt(b+2*pb)}o[k]=d}return o}
+var MODDEF={aster:modSkills(STATDEF.aster),prtctr:modSkills(STATDEF.prtctr)};
+SKILLDEF.aster=modSkills(STATDEF.aster,2,["investigation","perception","stealth","survival"],["arcana"]);
+SKILLDEF.prtctr=modSkills(STATDEF.prtctr,3,["athletics","deception","intimidation"],["investigation","perception","sleight","stealth"]);
 var KEY="dnd-tracker-v4-",TABKEY="dnd-tracker-tab";
 var BASE="touch-manipulation rounded-xl border font-sans font-semibold active:scale-95 disabled:opacity-40 ";
 var CARD="mb-4 rounded-2xl border border-stone-300 bg-white p-4 dark:border-stone-700 dark:bg-stone-900";
@@ -229,9 +238,10 @@ amber:{p:"border-transparent bg-amber-800 text-white dark:bg-amber-800 dark:text
 document.addEventListener("alpine:init",function(){
   Alpine.data("tracker",function(){return{
     chars:[{id:"sauri",label:"Sauri",acc:"red"},{id:"aster",label:"Aster",acc:"green"},{id:"prtctr",label:"PRTCTR-030",acc:"amber"}],
-    cur:"sauri",states:{},hv:"",tv:"",cn:"",cm:3,cr:"long",
+    cur:"sauri",states:{},profOpen:false,hv:"",tv:"",cn:"",cm:3,cr:"long",
 
     STATS:[{k:"ac",l:"AC"},{k:"str",l:"Str"},{k:"dex",l:"Dex"},{k:"con",l:"Con"},{k:"wis",l:"Wis"},{k:"int",l:"Int"},{k:"cha",l:"Cha"}],
+    SKILLS:[{ab:"Strength",items:[["athletics","Athletics"]]},{ab:"Dexterity",items:[["acrobatics","Acrobatics"],["sleight","Sleight of Hand"],["stealth","Stealth"]]},{ab:"Intelligence",items:[["arcana","Arcana"],["history","History"],["investigation","Investigation"],["nature","Nature"],["religion","Religion"]]},{ab:"Wisdom",items:[["animal","Animal Handling"],["insight","Insight"],["medicine","Medicine"],["perception","Perception"],["survival","Survival"]]},{ab:"Charisma",items:[["deception","Deception"],["intimidation","Intimidation"],["performance","Performance"],["persuasion","Persuasion"]]}],
     PRESETS:[["1st-level slots",4,"long"],["2nd-level slots",3,"long"],["3rd-level slots",2,"long"],["Rage",3,"long"],["Ki points",5,"short"],["Bardic Inspiration",3,"long"],["Channel Divinity",1,"short"],["Action Surge",1,"short"],["Second Wind",1,"short"],["Wild Shape",2,"short"]],
     RL:{short:"Short rest",long:"Long rest",long1:"Long rest, +1 on short",none:"Manual",atwill:"At Will",once:"Once per Turn",attack:"As an Attack on your Attack Action"},
     ACC:ACC,BASE:BASE,CARD:CARD,
@@ -255,6 +265,10 @@ document.addEventListener("alpine:init",function(){
         try{var raw=localStorage.getItem(KEY+c.id);if(raw)s=Object.assign(s,JSON.parse(raw))}catch(e){}
         s.res=(s.res||[]).filter(Boolean);
         s.stats=Object.assign({},STATDEF[c.id],s.stats);
+        s.skills=s.skills||{};
+        var sd=SKILLDEF[c.id]||{};
+        self.SKILLS.forEach(function(g){g.items.forEach(function(k){var cu=s.skills[k[0]]||{},df=sd[k[0]]||{},old=(MODDEF[c.id]||{})[k[0]]||{},dots=cu.p||cu.e;s.skills[k[0]]=s.skillsSeeded4?Object.assign({p:false,e:false,b:""},cu):{p:dots?!!cu.p:!!(df.p||df.e),e:dots?!!cu.e:!!df.e,b:(cu.b&&cu.b!==old.b)?cu.b:(df.b||cu.b||"")}})});
+        s.skillsSeeded4=true;
         self.states[c.id]=s;
       });
       this.$watch("states",function(){self.save()});
@@ -277,6 +291,7 @@ document.addEventListener("alpine:init",function(){
 
     pip:function(r,i){r.used=i<r.max-r.used?Math.min(r.max,r.used+1):Math.max(0,r.used-1)},
     spend:function(r){if(r.used<r.max)r.used++},
+    cycle:function(k){var s=this.S.skills[k];if(!s.p){s.p=true}else if(!s.e){s.e=true}else{s.p=false;s.e=false}},
     rmax:function(r,d){r.max=Math.max(1,Math.min(30,r.max+d));r.used=Math.min(r.used,r.max)},
     del:function(r){this.S.res=this.S.res.filter(function(x){return x.id!==r.id})},
     add:function(name,max,rest){this.S.res.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),name:name,max:max,used:0,rest:rest,desc:"",sub:[]})},
